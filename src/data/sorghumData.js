@@ -388,6 +388,8 @@ export const DISEASE_CLASSES = [
   {
     id: 'rust',
     name: 'Rust',
+    shortName: 'Rust',
+    organ: 'Daun',
     pathogen: 'Puccinia purpurea',
     sampleFile: 'sampel_daun_rust_01.jpg',
     sampleUrl: '/samples/rust.jpg',
@@ -411,6 +413,8 @@ export const DISEASE_CLASSES = [
   {
     id: 'loose_smut',
     name: 'Loose Smut',
+    shortName: 'Loose Smut',
+    organ: 'Malai',
     pathogen: 'Sporisorium cruentum',
     sampleFile: 'sampel_malai_loose_smut_02.jpg',
     sampleUrl: '/samples/loose_smut.jpg',
@@ -434,6 +438,8 @@ export const DISEASE_CLASSES = [
   {
     id: 'anthracnose_red_rot',
     name: 'Anthracnose & Red Rot',
+    shortName: 'Anthracnose / Rot',
+    organ: 'Daun & Batang',
     pathogen: 'Colletotrichum graminicola',
     sampleFile: 'sampel_anthracnose_redrot_03.jpg',
     sampleUrl: '/samples/anthracnose_red_rot.jpg',
@@ -457,6 +463,8 @@ export const DISEASE_CLASSES = [
   {
     id: 'cereal_grain_molds',
     name: 'Cereal Grain Molds',
+    shortName: 'Grain Molds',
+    organ: 'Malai / Biji',
     pathogen: 'Fusarium, Curvularia, Penicillium, Aspergillus',
     sampleFile: 'sampel_grain_molds_04.jpg',
     sampleUrl: '/samples/cereal_grain_molds.jpg',
@@ -480,6 +488,8 @@ export const DISEASE_CLASSES = [
   {
     id: 'covered_kernel_smut',
     name: 'Covered Kernel Smut',
+    shortName: 'Covered Smut',
+    organ: 'Malai / Biji',
     pathogen: 'Sporisorium sorghi',
     sampleFile: 'sampel_covered_smut_05.jpg',
     sampleUrl: '/samples/covered_kernel_smut.jpg',
@@ -503,6 +513,8 @@ export const DISEASE_CLASSES = [
   {
     id: 'head_smut',
     name: 'Head Smut',
+    shortName: 'Head Smut',
+    organ: 'Malai',
     pathogen: 'Sporisorium reilianum',
     sampleFile: 'sampel_head_smut_06.jpg',
     sampleUrl: '/samples/head_smut.jpg',

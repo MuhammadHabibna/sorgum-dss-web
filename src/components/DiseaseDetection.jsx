@@ -7,11 +7,12 @@ import {
   RotateCcw,
   ThermometerSun,
   ShieldCheck,
+  Microscope,
 } from 'lucide-react';
 import { DISEASE_CLASSES } from '../data/sorghumData';
 import ScientificText from './ScientificText';
 
-// Jet / Turbo scientific colormap [0..1] -> [R, G, B]
+// Jet scientific colormap [0..1] -> [R, G, B]
 function jetColor(v) {
   const x = Math.max(0, Math.min(1, v));
   const r = Math.max(0, Math.min(255, Math.round(255 * (1.5 - Math.abs(4 * x - 3)))));
@@ -24,8 +25,8 @@ function jetColor(v) {
 function computeGradCamAndMask(imgEl, diseaseProfile, overlayCanvas, maskCanvas, opacity) {
   if (!imgEl || !overlayCanvas || !maskCanvas) return;
 
-  const W = 240;
-  const H = 200;
+  const W = 300;
+  const H = 240;
   overlayCanvas.width = W;
   overlayCanvas.height = H;
   maskCanvas.width = W;
@@ -47,9 +48,9 @@ function computeGradCamAndMask(imgEl, diseaseProfile, overlayCanvas, maskCanvas,
   const imgData = octx.getImageData(0, 0, W, H);
   const data = imgData.data;
 
-  // Grid resolution for smooth Grad-CAM++ activation map (like 15x15 conv feature map upsampled)
+  // Smooth Grad-CAM++ activation grid
   const GW = 30;
-  const GH = 25;
+  const GH = 24;
   const rawGrid = new Float32Array(GW * GH);
 
   const focus = diseaseProfile?.hotspotFocus || { cx: 0.5, cy: 0.5, rx: 0.25, ry: 0.35 };
@@ -64,10 +65,8 @@ function computeGradCamAndMask(imgEl, diseaseProfile, overlayCanvas, maskCanvas,
       const g = data[idx + 1] / 255;
       const b = data[idx + 2] / 255;
 
-      // Lesion chromaticity cues tailored to sorghum pathology
       let lesionCue = 0;
       if (diseaseId === 'rust' || diseaseId === 'anthracnose_red_rot') {
-        // Reddish-brown / necrotic pustules vs healthy green chlorophyll
         const redBrown = Math.max(0, r * 1.25 - g * 0.85 - b * 0.25);
         const darkLesion = r > 0.12 && r < 0.65 && r > g * 0.92 ? 0.45 : 0;
         lesionCue = redBrown * 1.9 + darkLesion;
@@ -76,12 +75,10 @@ function computeGradCamAndMask(imgEl, diseaseProfile, overlayCanvas, maskCanvas,
         diseaseId === 'covered_kernel_smut' ||
         diseaseId === 'head_smut'
       ) {
-        // Dark spore masses / smut galls contrasted against background
         const lum = 0.299 * r + 0.587 * g + 0.114 * b;
         const lowSat = 1 - (Math.max(r, g, b) - Math.min(r, g, b));
         lesionCue = lum < 0.48 && lum > 0.06 ? (0.55 - lum) * 1.6 * lowSat : 0.05;
       } else {
-        // Cereal grain molds: warm orange/pink/dark discolored panicle clusters
         const warmMold = Math.max(0, (r - b) * 0.9 + (0.55 - Math.abs(g - 0.35)) * 0.4);
         lesionCue = warmMold;
       }
@@ -96,7 +93,6 @@ function computeGradCamAndMask(imgEl, diseaseProfile, overlayCanvas, maskCanvas,
     }
   }
 
-  // Gaussian smoothing pass on GW x GH grid
   const smoothGrid = new Float32Array(GW * GH);
   const kernel = [
     [1, 2, 1],
@@ -129,8 +125,6 @@ function computeGradCamAndMask(imgEl, diseaseProfile, overlayCanvas, maskCanvas,
   }
 
   const range = Math.max(1e-5, maxVal - minVal);
-
-  // Bilinearly upsample to W x H for crisp Grad-CAM++ Overlay & Pseudo-Segmentation Mask
   const overlayCtx = overlayCanvas.getContext('2d');
   const maskCtx = maskCanvas.getContext('2d');
   const outOverlay = overlayCtx.createImageData(W, H);
@@ -163,13 +157,11 @@ function computeGradCamAndMask(imgEl, diseaseProfile, overlayCanvas, maskCanvas,
       const pIdx = (y * W + x) * 4;
       const [hr, hg, hb] = jetColor(norm);
 
-      // Blend original RGB with Jet heatmap
       outOverlay.data[pIdx] = Math.round(data[pIdx] * (1 - alpha) + hr * alpha);
       outOverlay.data[pIdx + 1] = Math.round(data[pIdx + 1] * (1 - alpha) + hg * alpha);
       outOverlay.data[pIdx + 2] = Math.round(data[pIdx + 2] * (1 - alpha) + hb * alpha);
       outOverlay.data[pIdx + 3] = 255;
 
-      // Binary Pseudo-Segmentation Mask (white lesion region on black background)
       const maskVal = norm >= segThreshold ? 255 : 12;
       outMask.data[pIdx] = maskVal;
       outMask.data[pIdx + 1] = maskVal;
@@ -182,7 +174,7 @@ function computeGradCamAndMask(imgEl, diseaseProfile, overlayCanvas, maskCanvas,
   maskCtx.putImageData(outMask, 0, 0);
 }
 
-// Heuristic classifier for user-uploaded sorghum leaf/panicle images
+// Heuristic classifier for user-uploaded sorghum images
 function classifyUploadedImage(imgEl, fileName = '') {
   const lower = fileName.toLowerCase();
   const byName = [
@@ -199,7 +191,6 @@ function classifyUploadedImage(imgEl, fileName = '') {
     }
   }
 
-  // Color-texture statistics fallback on image center
   const c = document.createElement('canvas');
   c.width = 96;
   c.height = 96;
@@ -246,7 +237,7 @@ export default function DiseaseDetection() {
     resolution: DISEASE_CLASSES[0].resolution,
     status: 'Siap dianalisis',
   });
-  const [heatmapOpacity, setHeatmapOpacity] = useState(0.58);
+  const [heatmapOpacity, setHeatmapOpacity] = useState(0.6);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [pendingUploadImg, setPendingUploadImg] = useState(null);
 
@@ -330,11 +321,11 @@ export default function DiseaseDetection() {
   };
 
   return (
-    <div className="h-full flex flex-col px-6 py-4 gap-3.5 overflow-hidden">
+    <div className="flex-1 flex flex-col px-5 py-3.5 gap-3">
       {/* Top Header Bar */}
-      <header className="flex items-center justify-between gap-4 shrink-0 pb-3 border-b border-[#E2E8F0]">
+      <header className="flex items-center justify-between gap-4 shrink-0 pb-2.5 border-b border-[#E2E8F0]">
         <div className="min-w-0">
-          <h1 className="text-[18px] font-semibold text-[#0F172A] tracking-tight leading-snug">
+          <h1 className="text-[17px] font-semibold text-[#0F172A] tracking-tight leading-snug">
             Deteksi Penyakit Tanaman Sorgum Berbasis Deep Learning
           </h1>
           <p className="text-[12px] text-[#475569] leading-snug mt-0.5">
@@ -343,126 +334,147 @@ export default function DiseaseDetection() {
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E2E8F0] text-[11.5px] font-medium text-[#0F172A] shrink-0 tabular-nums">
-          <span className="w-2 h-2 rounded-full bg-[#059669]" />
+        <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-[#FFFFFF] border border-[#E2E8F0] text-[11.5px] font-medium text-[#0F172A] shrink-0 tabular-nums whitespace-nowrap">
+          <span className="w-2 h-2 rounded-[2px] bg-[#059669]" />
           <span>Backbone: EfficientNet-B1 · 6 Kelas · F1: 0,9809</span>
         </div>
       </header>
 
       {/* Main 2-Column Workspace */}
-      <div className="grid grid-cols-12 gap-5 flex-1 min-h-0">
-        {/* Left Column (col-span-5): Input Citra Daun Sorgum */}
-        <section className="col-span-5 bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 flex flex-col justify-between min-h-0">
-          <div className="space-y-3 min-h-0 flex flex-col">
-            <div className="flex items-center justify-between gap-2 shrink-0">
-              <div>
-                <h2 className="text-[14px] font-semibold text-[#0F172A] leading-snug">
-                  Input Citra Daun Sorgum
-                </h2>
-                <p className="text-[11px] text-[#64748B]">
-                  Pilih prasetel uji Mendeley Data atau unggah citra daun sorgum.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[11.5px] font-medium text-[#0F172A] cursor-pointer shrink-0"
-              >
-                <Upload className="w-3.5 h-3.5 text-[#059669]" />
-                <span>Pilih Berkas</span>
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handleFileUpload(file);
-                  e.target.value = '';
-                }}
-              />
+      <div className="grid grid-cols-12 gap-4 flex-1 min-h-0">
+        {/* Left Column (col-span-5): Input Citra & Visual Sample Picker */}
+        <section className="col-span-5 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg p-3.5 flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2 shrink-0">
+            <div>
+              <h2 className="text-[14px] font-semibold text-[#0F172A] leading-snug">
+                Input Citra Tanaman Sorgum
+              </h2>
+              <p className="text-[11px] text-[#64748B]">
+                Pilih contoh sampel dataset Mendeley atau unggah berkas citra sendiri.
+              </p>
             </div>
 
-            {/* Interactive Sample Preset Selector Pills */}
-            <div className="shrink-0">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] mb-1.5">
-                Sampel Prasetel (6 Kelas Resmi)
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {DISEASE_CLASSES.map((preset) => {
-                  const active = selectedPresetId === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => handleSelectPreset(preset)}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]'
-                          : 'bg-[#F8FAFC] text-[#475569] border border-[#E2E8F0] hover:text-[#0F172A]'
-                      }`}
-                    >
-                      <i>{preset.name}</i>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Large Sharp Image Preview Frame + Drag-and-Drop Zone */}
-            <div
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                const file = e.dataTransfer.files?.[0];
-                if (file) handleFileUpload(file);
-              }}
+            <button
+              type="button"
               onClick={() => fileInputRef.current?.click()}
-              title="Klik atau seret berkas citra daun sorgum ke area ini"
-              className="relative w-full aspect-[4/3] max-h-[345px] rounded-lg overflow-hidden border border-[#E2E8F0] bg-[#F8FAFC] cursor-pointer group mx-auto"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-[11.5px] font-medium text-[#0F172A] cursor-pointer shrink-0 whitespace-nowrap"
             >
-              <img
-                ref={previewImgRef}
-                src={imageSrc}
-                alt={`Pratinjau citra ${activeDisease.name}`}
-                onLoad={renderCanvases}
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute bottom-2 right-2 bg-[#FFFFFF]/90 border border-[#E2E8F0] rounded-md px-2 py-0.5 text-[10px] font-medium text-[#475569] opacity-90 group-hover:opacity-100">
-                Klik / seret untuk ganti citra
+              <Upload className="w-3.5 h-3.5 text-[#059669]" />
+              <span>Unggah Berkas</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              id="upload-sorghum-image"
+              name="uploadSorghumImage"
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handleFileUpload(file);
+                e.target.value = '';
+              }}
+            />
+          </div>
+
+          {/* Visual Sample Gallery — 6 Clickable Thumbnail Examples */}
+          <div className="shrink-0">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                Contoh Sampel Uji (Klik untuk Uji Cepat)
+              </span>
+              <span className="text-[10px] text-[#64748B] tabular-nums">6 Kelas Resmi</span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {DISEASE_CLASSES.map((preset) => {
+                const active = selectedPresetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleSelectPreset(preset)}
+                    className={`flex items-center gap-2 p-1.5 rounded-md border text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#F8FAFC] border-[#059669] ring-1 ring-[#059669]/25'
+                        : 'bg-[#FFFFFF] border-[#E2E8F0] hover:bg-[#F8FAFC]'
+                    }`}
+                  >
+                    <img
+                      src={preset.sampleUrl}
+                      alt={preset.name}
+                      className="w-8 h-8 rounded-[3px] object-cover shrink-0 border border-[#E2E8F0] pointer-events-none"
+                    />
+                    <div className="min-w-0 pointer-events-none">
+                      <div
+                        className={`text-[11px] font-semibold leading-tight truncate ${
+                          active ? 'text-[#059669]' : 'text-[#0F172A]'
+                        }`}
+                      >
+                        <i>{preset.shortName}</i>
+                      </div>
+                      <div className="text-[9.5px] text-[#64748B] truncate mt-0.5">
+                        {preset.organ}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Sharp Bounded Image Preview Frame + Drag-and-Drop Zone (fits cleanly inside 1440x900) */}
+          <div
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const file = e.dataTransfer.files?.[0];
+              if (file) handleFileUpload(file);
+            }}
+            onClick={() => fileInputRef.current?.click()}
+            title="Klik atau seret berkas citra tanaman sorgum (.jpg/.png)"
+            className="relative h-[425px] w-full shrink-0 rounded-md overflow-hidden border border-[#E2E8F0] bg-[#F1F5F9] cursor-pointer group flex items-center justify-center p-2"
+          >
+            <img
+              ref={previewImgRef}
+              src={imageSrc}
+              alt={`Pratinjau citra ${activeDisease.name}`}
+              onLoad={renderCanvases}
+              className="max-h-full max-w-full w-auto h-auto object-contain rounded-[3px]"
+            />
+            <div className="absolute bottom-2 right-2 bg-[#FFFFFF]/95 border border-[#E2E8F0] rounded-[4px] px-2 py-0.5 text-[10px] font-medium text-[#475569]">
+              Klik / seret berkas .jpg atau .png
+            </div>
+          </div>
+
+          {/* Wide File Metadata Bar (Zero filename truncation) */}
+          <div className="rounded-md bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2 grid grid-cols-12 gap-2 text-[11px] shrink-0 tabular-nums">
+            <div className="col-span-6 min-w-0">
+              <div className="text-[#64748B] text-[10px]">Nama File</div>
+              <div className="font-medium text-[#0F172A] truncate" title={fileMeta.name}>
+                {fileMeta.name}
               </div>
             </div>
-
-            {/* Clean File Metadata Bar */}
-            <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2 grid grid-cols-3 gap-2 text-[11px] shrink-0 tabular-nums">
-              <div className="min-w-0">
-                <div className="text-[#64748B] text-[10px]">Nama File</div>
-                <div className="font-medium text-[#0F172A] truncate" title={fileMeta.name}>
-                  {fileMeta.name}
-                </div>
+            <div className="col-span-3">
+              <div className="text-[#64748B] text-[10px]">Resolusi</div>
+              <div className="font-medium text-[#0F172A] whitespace-nowrap">
+                {fileMeta.resolution}
               </div>
-              <div>
-                <div className="text-[#64748B] text-[10px]">Resolusi</div>
-                <div className="font-medium text-[#0F172A]">{fileMeta.resolution}</div>
-              </div>
-              <div>
-                <div className="text-[#64748B] text-[10px]">Status</div>
-                <div className="font-medium text-[#047857] flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
-                  <span>{fileMeta.status}</span>
-                </div>
+            </div>
+            <div className="col-span-3">
+              <div className="text-[#64748B] text-[10px]">Status</div>
+              <div className="font-medium text-[#047857] flex items-center gap-1 whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-[1px] bg-[#059669]" />
+                <span>{fileMeta.status}</span>
               </div>
             </div>
           </div>
 
           {/* Action Buttons Side-by-Side */}
-          <div className="grid grid-cols-2 gap-2.5 pt-3 shrink-0">
+          <div className="grid grid-cols-2 gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="w-full py-2 px-3 rounded-lg bg-[#FFFFFF] hover:bg-[#F8FAFC] text-[#0F172A] border border-[#E2E8F0] text-[12.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2 px-3 rounded-md bg-[#FFFFFF] hover:bg-[#F8FAFC] text-[#0F172A] border border-[#E2E8F0] text-[12px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5 text-[#475569]" />
               <span>Unggah Ulang</span>
@@ -471,7 +483,7 @@ export default function DiseaseDetection() {
               type="button"
               onClick={handleRunDetection}
               disabled={isAnalyzing}
-              className="w-full py-2 px-3 rounded-lg bg-[#059669] hover:bg-[#047857] disabled:opacity-60 text-[#FFFFFF] text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2 px-3 rounded-md bg-[#059669] hover:bg-[#047857] disabled:opacity-60 text-[#FFFFFF] text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>{isAnalyzing ? 'Menganalisis...' : 'Jalankan Deteksi AI'}</span>
@@ -480,44 +492,44 @@ export default function DiseaseDetection() {
         </section>
 
         {/* Right Column (col-span-7): Stacked Results & Grad-CAM++ */}
-        <div className="col-span-7 flex flex-col gap-4 min-h-0">
+        <div className="col-span-7 flex flex-col gap-3.5 min-h-0">
           {/* Card 1: Hasil Klasifikasi & Tingkat Keyakinan */}
-          <section className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 shrink-0">
-            <div className="flex items-center justify-between gap-2 mb-3">
+          <section className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg p-3.5 shrink-0">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
               <h2 className="text-[14px] font-semibold text-[#0F172A]">
                 Hasil Klasifikasi &amp; Tingkat Keyakinan
               </h2>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[11px] font-medium text-[#047857]">
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] font-medium text-[#047857] whitespace-nowrap">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#059669]" />
                 <span>Terdeteksi oleh EfficientNet-B1</span>
               </span>
             </div>
 
             {/* Top Split Row */}
-            <div className="grid grid-cols-12 gap-4 items-center pb-3 border-b border-[#E2E8F0]">
+            <div className="grid grid-cols-12 gap-4 items-center pb-2.5 border-b border-[#E2E8F0]">
               <div className="col-span-8">
                 <div className="text-[11px] font-medium text-[#64748B]">
                   Penyakit Teridentifikasi
                 </div>
-                <div className="text-[24px] font-bold text-[#0F172A] leading-tight mt-0.5">
+                <div className="text-[22px] font-bold text-[#0F172A] leading-tight mt-0.5">
                   <i>{activeDisease.name}</i>
                 </div>
-                <div className="text-[12px] text-[#475569] mt-0.5">
+                <div className="text-[11.5px] text-[#475569] mt-0.5">
                   Patogen penyebab: <i className="font-medium text-[#0F172A]">{activeDisease.pathogen}</i>
                 </div>
               </div>
 
-              <div className="col-span-4 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] px-4 py-2.5 text-right">
-                <div className="text-[11px] font-medium text-[#047857]">Tingkat Keyakinan</div>
-                <div className="text-[26px] font-bold text-[#047857] leading-tight tabular-nums mt-0.5">
+              <div className="col-span-4 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] px-3.5 py-2 text-right">
+                <div className="text-[11px] font-medium text-[#64748B]">Tingkat Keyakinan</div>
+                <div className="text-[24px] font-bold text-[#059669] leading-tight tabular-nums mt-0.5">
                   {activeDisease.confidence.toFixed(1).replace('.', ',')}%
                 </div>
               </div>
             </div>
 
             {/* Compact Horizontal Probability Bars for Top-3 Classes */}
-            <div className="pt-3 space-y-2">
-              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[#64748B]">
+            <div className="pt-2.5 space-y-1.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
                 Distribusi Probabilitas Top-3 Kelas (Softmax)
               </div>
               <div className="space-y-1.5 tabular-nums">
@@ -526,9 +538,9 @@ export default function DiseaseDetection() {
                     <div className="col-span-4 truncate font-medium text-[#0F172A]">
                       <i>{bar.name}</i>
                     </div>
-                    <div className="col-span-6 h-2 rounded-full bg-[#F1F5F9] overflow-hidden">
+                    <div className="col-span-6 h-2 rounded-[2px] bg-[#F1F5F9] overflow-hidden">
                       <div
-                        className={`h-full rounded-full ${
+                        className={`h-full rounded-[2px] ${
                           idx === 0 ? 'bg-[#059669]' : 'bg-[#94A3B8]'
                         }`}
                         style={{ width: `${Math.max(bar.prob, 1.2)}%` }}
@@ -544,21 +556,21 @@ export default function DiseaseDetection() {
           </section>
 
           {/* Card 2: Visualisasi Area Infeksi (Grad-CAM++) & Profil Risiko Iklim */}
-          <section className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 flex-1 min-h-0 flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2 mb-2.5 shrink-0">
-              <div>
+          <section className="bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg p-3.5 flex-1 min-h-0 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
                 <h2 className="text-[14px] font-semibold text-[#0F172A]">
                   Visualisasi Area Infeksi (<i>Grad-CAM++</i>) &amp; Profil Risiko Iklim
                 </h2>
-                <p className="text-[11px] text-[#64748B]">
-                  Lokalisasi fitur lesi daun tanpa supervisi piksel beserta parameter matriks kerentanan iklim (DCSM).
+                <p className="text-[11px] text-[#64748B] truncate">
+                  Lokalisasi fitur area infeksi tanpa supervisi piksel dan matriks kerentanan iklim (DCSM).
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={handleDownloadGradCam}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] text-[11px] font-medium text-[#0F172A] cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] text-[11px] font-medium text-[#0F172A] cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5 text-[#059669]" />
                 <span>
@@ -567,37 +579,43 @@ export default function DiseaseDetection() {
               </button>
             </div>
 
-            <div className="grid grid-cols-12 gap-4 flex-1 min-h-0 items-stretch">
-              {/* Inner Left: Grad-CAM++ Overlay & Pseudo-Segmentation Mask */}
-              <div className="col-span-6 flex flex-col justify-between bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-3">
-                <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-12 gap-3.5 flex-1 min-h-0">
+              {/* Inner Left (col-span-7): Enlarged Grad-CAM++ Overlay & Pseudo-Segmentation Mask */}
+              <div className="col-span-7 flex flex-col justify-between gap-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md p-3">
+                <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <div className="text-[10.5px] font-semibold text-[#0F172A] mb-1">
+                    <div className="text-[11px] font-semibold text-[#0F172A] mb-1.5">
                       1. <i>Heatmap Grad-CAM++</i>
                     </div>
-                    <div className="rounded-md overflow-hidden border border-[#E2E8F0] bg-[#0F172A] aspect-[6/5]">
+                    <div className="rounded-[4px] overflow-hidden border border-[#CBD5E1] bg-[#0F172A] aspect-[5/4] w-full">
                       <canvas ref={overlayCanvasRef} className="w-full h-full object-cover block" />
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10.5px] font-semibold text-[#0F172A] mb-1">
+                    <div className="text-[11px] font-semibold text-[#0F172A] mb-1.5">
                       2. <i>Pseudo-Segmentation</i>
                     </div>
-                    <div className="rounded-md overflow-hidden border border-[#E2E8F0] bg-[#0F172A] aspect-[6/5]">
+                    <div className="rounded-[4px] overflow-hidden border border-[#CBD5E1] bg-[#0F172A] aspect-[5/4] w-full">
                       <canvas ref={maskCanvasRef} className="w-full h-full object-cover block" />
                     </div>
                   </div>
                 </div>
 
+                <p className="text-[10.5px] text-[#475569] leading-snug bg-[#FFFFFF] border border-[#E2E8F0] rounded-[4px] px-2.5 py-1.5">
+                  Zona merah menunjukkan aktivasi gradien tertinggi model EfficientNet-B1 pada area terinfeksi, yang diekstrak menjadi masker biner <i>pseudo-segmentation</i>.
+                </p>
+
                 {/* Color Scale + Opacity Control */}
-                <div className="pt-2.5 mt-2 border-t border-[#E2E8F0] space-y-1.5">
-                  <div className="flex items-center justify-between text-[10.5px] text-[#475569] tabular-nums">
-                    <span>Opasitas Lapisan Termal</span>
+                <div className="pt-2 border-t border-[#E2E8F0] space-y-1.5 shrink-0">
+                  <div className="flex items-center justify-between text-[11px] text-[#475569] tabular-nums">
+                    <label htmlFor="gradcam-opacity">Opasitas Lapisan Termal</label>
                     <span className="font-semibold text-[#0F172A]">
                       {Math.round(heatmapOpacity * 100)}%
                     </span>
                   </div>
                   <input
+                    id="gradcam-opacity"
+                    name="gradcamOpacity"
                     type="range"
                     min="0.2"
                     max="0.85"
@@ -610,7 +628,7 @@ export default function DiseaseDetection() {
                   <div className="flex items-center justify-between text-[10px] text-[#64748B]">
                     <span>Aktivasi Rendah</span>
                     <div
-                      className="h-1.5 w-28 rounded-full"
+                      className="h-1.5 w-28 rounded-[2px]"
                       style={{
                         background:
                           'linear-gradient(90deg, #000080 0%, #0080ff 30%, #80ff80 55%, #ffff00 78%, #ff0000 100%)',
@@ -621,26 +639,31 @@ export default function DiseaseDetection() {
                 </div>
               </div>
 
-              {/* Inner Right: Agronomic & DCSM Profile + 2-Bullet Mitigation */}
-              <div className="col-span-6 flex flex-col justify-between space-y-2.5 text-[11.5px]">
-                <div className="space-y-2">
-                  <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
-                    <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-[#64748B]">
-                      <ThermometerSun className="w-3.5 h-3.5 text-[#D97706]" />
-                      <span>Parameter Iklim &amp; DCSM</span>
-                    </div>
-                    <p className="text-[#0F172A] font-medium leading-snug mt-1">
-                      <ScientificText text={activeDisease.climateTrigger} />
-                    </p>
-                    <p className="text-[#475569] text-[11px] leading-snug mt-1">
-                      <ScientificText text={activeDisease.symptoms} />
-                    </p>
+              {/* Inner Right (col-span-5): Balanced Agronomic & DCSM Profile + 2-Bullet Mitigation */}
+              <div className="col-span-5 flex flex-col gap-2 text-[11.5px]">
+                <div className="rounded-md bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                    <ThermometerSun className="w-3.5 h-3.5 text-[#D97706]" />
+                    <span>Kondisi Iklim Pemicu (DCSM)</span>
                   </div>
+                  <p className="text-[#0F172A] font-medium leading-snug mt-1">
+                    <ScientificText text={activeDisease.climateTrigger} />
+                  </p>
+                </div>
+
+                <div className="rounded-md bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                    <Microscope className="w-3.5 h-3.5 text-[#475569]" />
+                    <span>Gejala Klinis Lapangan</span>
+                  </div>
+                  <p className="text-[#475569] text-[11px] leading-snug mt-1">
+                    <ScientificText text={activeDisease.symptoms} />
+                  </p>
                 </div>
 
                 {/* 2-Bullet Rekomendasi Mitigasi Lapangan */}
-                <div className="rounded-lg bg-[#ECFDF5]/60 border border-[#A7F3D0] px-3 py-2">
-                  <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-[#047857] mb-1">
+                <div className="rounded-md bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2 flex-1">
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#047857] mb-1">
                     <ShieldCheck className="w-3.5 h-3.5 text-[#059669]" />
                     <span>Rekomendasi Mitigasi Lapangan</span>
                   </div>

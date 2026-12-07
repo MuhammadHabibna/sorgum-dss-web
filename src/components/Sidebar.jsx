@@ -16,11 +16,11 @@ export default function Sidebar({ activePage, onNavigate }) {
   ];
 
   return (
-    <aside className="w-[220px] shrink-0 bg-[#FFFFFF] border-r border-[#E2E8F0] flex flex-col justify-between select-none">
+    <aside className="w-[216px] shrink-0 bg-[#FFFFFF] border-r border-[#E2E8F0] flex flex-col justify-between select-none">
       <div>
         {/* Brand Header */}
-        <div className="px-4 py-4 border-b border-[#E2E8F0] flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] flex items-center justify-center shrink-0">
+        <div className="px-4 py-3.5 border-b border-[#E2E8F0] flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-md bg-[#ECFDF5] border border-[#A7F3D0] flex items-center justify-center shrink-0">
             <Sprout className="w-4 h-4 text-[#059669]" strokeWidth={2.2} />
           </div>
           <div className="min-w-0">
@@ -35,7 +35,7 @@ export default function Sidebar({ activePage, onNavigate }) {
 
         {/* Navigation Items */}
         <nav className="p-2.5 space-y-1" aria-label="Navigasi Utama">
-          <div className="px-2.5 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+          <div className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
             Modul Sistem
           </div>
           {navItems.map((item) => {
@@ -46,9 +46,9 @@ export default function Sidebar({ activePage, onNavigate }) {
                 key={item.id}
                 type="button"
                 onClick={() => onNavigate(item.id)}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors cursor-pointer ${
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-[13px] font-medium transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]'
+                    ? 'bg-[#F8FAFC] text-[#059669] border border-[#CBD5E1]'
                     : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] border border-transparent'
                 }`}
               >
@@ -67,7 +67,7 @@ export default function Sidebar({ activePage, onNavigate }) {
 
       {/* Bottom Compact Metadata Card */}
       <div className="p-3">
-        <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-2">
+        <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-2">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
             Spesifikasi Arsitektur
           </div>

@@ -16,24 +16,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Clean Minimalist Leaflet Overrides */
+/* Clean Scientific Cartographic Leaflet Styling */
 .leaflet-container {
-  background-color: #EEF2F6 !important;
+  background-color: #EDF2F7 !important;
   font-family: 'Inter', sans-serif !important;
-}
-
-.leaflet-control-attribution {
-  font-size: 9px !important;
-  background: rgba(255, 255, 255, 0.85) !important;
-  color: #64748B !important;
-  padding: 1px 5px !important;
-  border-top-left-radius: 6px;
 }
 
 .leaflet-control-zoom {
   border: 1px solid #E2E8F0 !important;
   box-shadow: none !important;
-  border-radius: 8px !important;
+  border-radius: 6px !important;
   overflow: hidden;
 }
 
@@ -53,9 +45,9 @@
 
 .srri-map-tooltip {
   background: #FFFFFF !important;
-  border: 1px solid #E2E8F0 !important;
-  border-radius: 8px !important;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
+  border: 1px solid #CBD5E1 !important;
+  border-radius: 6px !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08) !important;
   color: #0F172A !important;
   padding: 8px 10px !important;
   font-family: 'Inter', sans-serif !important;
@@ -65,7 +57,8 @@
   display: none !important;
 }
 
-.priority-pin-icon {
+.priority-pin-icon,
+.geo-label-icon {
   background: transparent;
   border: none;
 }

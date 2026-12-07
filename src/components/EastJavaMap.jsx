@@ -8,6 +8,14 @@ import { RotateCcw } from 'lucide-react';
 const DEFAULT_CENTER = [-7.65, 112.65];
 const DEFAULT_ZOOM = 8;
 
+const GEO_LABELS = [
+  { coords: [-6.45, 112.35], text: 'LAUT JAWA', type: 'sea' },
+  { coords: [-7.38, 113.45], text: 'SELAT MADURA', type: 'sea' },
+  { coords: [-8.65, 112.45], text: 'SAMUDRA HINDIA', type: 'sea' },
+  { coords: [-7.48, 111.02], text: 'JAWA TENGAH', type: 'prov' },
+  { coords: [-8.38, 114.95], text: 'BALI', type: 'prov' },
+];
+
 export default function EastJavaMap({
   clusterFilter,
   selectedGid,
@@ -18,7 +26,20 @@ export default function EastJavaMap({
   const geoLayerRef = useRef(null);
   const markersLayerRef = useRef(null);
 
-  // Initialize Leaflet Map once
+  const fitJatimBounds = (map) => {
+    map.fitBounds(
+      [
+        [-8.82, 110.90],
+        [-6.80, 114.62],
+      ],
+      {
+        paddingTopLeft: [42, 18],
+        paddingBottomRight: [16, 76],
+      }
+    );
+  };
+
+  // Initialize Leaflet Vector Cartographic Map (Zero External Tile Watermarks)
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
@@ -28,38 +49,61 @@ export default function EastJavaMap({
       minZoom: 7,
       maxZoom: 11,
       zoomControl: true,
-      attributionControl: true,
+      attributionControl: false,
       zoomSnap: 0.25,
     });
 
-    // Subtle Neighboring Land Polygons (guarantees zero blank canvas even offline)
+    // Subtle 1-degree scientific lat/lon graticule grid
+    const graticuleGroup = L.layerGroup();
+    for (let lat = -10; lat <= -5; lat += 1) {
+      L.polyline(
+        [
+          [lat, 108],
+          [lat, 117],
+        ],
+        { color: '#CBD5E1', weight: 0.6, dashArray: '3 4', opacity: 0.6, interactive: false }
+      ).addTo(graticuleGroup);
+    }
+    for (let lng = 109; lng <= 116; lng += 1) {
+      L.polyline(
+        [
+          [-10, lng],
+          [-5, lng],
+        ],
+        { color: '#CBD5E1', weight: 0.6, dashArray: '3 4', opacity: 0.6, interactive: false }
+      ).addTo(graticuleGroup);
+    }
+    graticuleGroup.addTo(map);
+
+    // Neighboring provinces (Jawa Tengah, DI Yogyakarta, Bali)
     L.geoJSON(neighborsGeo, {
       interactive: false,
       style: {
         fillColor: '#F8FAFC',
         fillOpacity: 1,
         color: '#CBD5E1',
-        weight: 0.8,
+        weight: 0.9,
       },
     }).addTo(map);
 
-    // CartoDB Positron clean light basemap labels/roads
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 19,
-      opacity: 0.65,
-    }).addTo(map);
+    // Subtle cartographic sea & region labels
+    GEO_LABELS.forEach((lbl) => {
+      const html =
+        lbl.type === 'sea'
+          ? `<div style="font-size:10px; font-weight:600; letter-spacing:0.18em; color:#94A3B8; font-style:italic; white-space:nowrap; pointer-events:none;">${lbl.text}</div>`
+          : `<div style="font-size:10px; font-weight:600; letter-spacing:0.1em; color:#94A3B8; white-space:nowrap; pointer-events:none;">${lbl.text}</div>`;
+      L.marker(lbl.coords, {
+        interactive: false,
+        icon: L.divIcon({
+          className: 'geo-label-icon',
+          html,
+          iconSize: [110, 16],
+          iconAnchor: [55, 8],
+        }),
+      }).addTo(map);
+    });
 
-    // Fit tightly to East Java mainland + Madura bounds (excluding tiny far-east Kangean islands in initial framing)
-    map.fitBounds(
-      [
-        [-8.78, 110.90],
-        [-6.82, 114.55],
-      ],
-      { padding: [8, 8] }
-    );
-
+    fitJatimBounds(map);
     mapInstanceRef.current = map;
 
     const resizeObserver = new ResizeObserver(() => {
@@ -95,9 +139,9 @@ export default function EastJavaMap({
 
       return {
         fillColor: cluster.mapColor,
-        fillOpacity: !matchesFilter ? 0.14 : isSelected ? 0.92 : isHovered ? 0.86 : 0.74,
+        fillOpacity: !matchesFilter ? 0.16 : isSelected ? 0.94 : isHovered ? 0.88 : 0.78,
         color: isSelected ? '#0F172A' : isHovered ? '#1E293B' : '#FFFFFF',
-        weight: isSelected ? 2.2 : isHovered ? 1.6 : 0.9,
+        weight: isSelected ? 2.2 : isHovered ? 1.5 : 0.9,
       };
     };
 
@@ -113,7 +157,7 @@ export default function EastJavaMap({
           <div style="min-width: 195px; max-width: 240px;">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px;">
               <span style="font-weight:600; font-size:12px; color:#0F172A;">${info.name}</span>
-              <span style="font-size:10px; font-weight:600; padding:1px 6px; border-radius:9999px; background:${cluster.bgColor}; color:${cluster.textColor}; border:1px solid ${cluster.borderColor};">
+              <span style="font-size:10px; font-weight:600; padding:1px 6px; border-radius:4px; background:#F8FAFC; color:${cluster.textColor}; border:1px solid #E2E8F0;">
                 ${cluster.shortLabel}
               </span>
             </div>
@@ -153,7 +197,7 @@ export default function EastJavaMap({
       },
     }).addTo(map);
 
-    // Add numbered priority pins on Top-5 SRRI regions for instant academic readability
+    // Numbered priority markers on Top-5 SRRI regions
     const markersGroup = L.layerGroup();
     const centroidByGid = {};
     jatimGeo.features.forEach((f) => {
@@ -176,7 +220,7 @@ export default function EastJavaMap({
         html: `<div style="
           width:20px;
           height:20px;
-          border-radius:9999px;
+          border-radius:4px;
           background:${isSelected ? '#0F172A' : badgeBg};
           color:#FFFFFF;
           border:1.5px solid #FFFFFF;
@@ -186,7 +230,7 @@ export default function EastJavaMap({
           align-items:center;
           justify-content:center;
           font-variant-numeric:tabular-nums;
-          box-shadow:0 1px 3px rgba(15,23,42,0.25);
+          box-shadow:0 1px 2px rgba(15,23,42,0.25);
         ">${item.rank}</div>`,
       });
 
@@ -203,83 +247,85 @@ export default function EastJavaMap({
   const handleResetView = () => {
     const map = mapInstanceRef.current;
     if (!map) return;
-    map.fitBounds(
-      [
-        [-8.78, 110.90],
-        [-6.82, 114.55],
-      ],
-      { padding: [8, 8] }
-    );
+    fitJatimBounds(map);
   };
 
   const selectedInfo = selectedGid ? JATIM_38_REGIONS[selectedGid] : null;
   const selectedCluster = selectedInfo ? CLUSTER_META[selectedInfo.cluster] : null;
 
   return (
-    <div className="relative w-full h-full rounded-lg overflow-hidden border border-[#E2E8F0] bg-[#EEF2F6]">
-      <div ref={mapContainerRef} className="w-full h-full z-0" />
+    <div className="w-full h-full flex flex-col gap-2">
+      <div className="relative flex-1 min-h-[340px] rounded-md overflow-hidden border border-[#E2E8F0] bg-[#EDF2F7]">
+        <div ref={mapContainerRef} className="w-full h-full z-0" />
 
-      {/* Top-Right Reset Map View Button */}
-      <button
-        type="button"
-        onClick={handleResetView}
-        title="Reset tampilan peta Jawa Timur"
-        className="absolute top-2.5 right-2.5 z-[400] bg-[#FFFFFF] hover:bg-[#F8FAFC] text-[#475569] border border-[#E2E8F0] rounded-lg px-2.5 py-1 text-[11px] font-medium flex items-center gap-1.5 cursor-pointer"
-      >
-        <RotateCcw className="w-3 h-3 text-[#64748B]" />
-        <span>Reset Peta</span>
-      </button>
+        {/* Top-Right Reset Map View Button */}
+        <button
+          type="button"
+          onClick={handleResetView}
+          title="Reset tampilan peta Jawa Timur"
+          className="absolute top-2.5 right-2.5 z-[400] bg-[#FFFFFF] hover:bg-[#F8FAFC] text-[#475569] border border-[#E2E8F0] rounded-md px-2.5 py-1 text-[11px] font-medium flex items-center gap-1.5 cursor-pointer"
+        >
+          <RotateCcw className="w-3 h-3 text-[#64748B]" />
+          <span>Reset Peta</span>
+        </button>
 
-      {/* Bottom-Left Active Region Mini Readout */}
-      {selectedInfo && selectedCluster && (
-        <div className="absolute bottom-2.5 left-2.5 z-[400] bg-[#FFFFFF]/95 border border-[#E2E8F0] rounded-lg px-3 py-2 max-w-[305px]">
-          <div className="flex items-center gap-2">
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: selectedCluster.mapColor }}
-            />
-            <span className="text-[12px] font-semibold text-[#0F172A] truncate">
-              {selectedInfo.name}
-            </span>
-            <span className="text-[11px] font-semibold text-[#0F172A] tabular-nums ml-auto">
-              SRRI {selectedInfo.srri}
-            </span>
+        {/* Bottom-Left Active Region Mini Readout (Zero overlap with legend) */}
+        {selectedInfo && selectedCluster && (
+          <div className="absolute bottom-2.5 left-2.5 z-[400] bg-[#FFFFFF]/95 border border-[#E2E8F0] rounded-md px-3 py-2 max-w-[290px]">
+            <div className="flex items-center gap-2">
+              <span
+                className="w-2 h-2 rounded-[2px] shrink-0"
+                style={{ backgroundColor: selectedCluster.mapColor }}
+              />
+              <span className="text-[12px] font-semibold text-[#0F172A] truncate">
+                {selectedInfo.name}
+              </span>
+              <span className="text-[11px] font-semibold text-[#0F172A] tabular-nums ml-auto whitespace-nowrap">
+                SRRI {selectedInfo.srri}
+              </span>
+            </div>
+            <div className="text-[11px] text-[#475569] mt-0.5 truncate">
+              Risiko: <i className="text-[#0F172A]">{selectedInfo.disease}</i> ·{' '}
+              <span>{selectedCluster.label}</span>
+            </div>
           </div>
-          <div className="text-[11px] text-[#475569] mt-0.5 truncate">
-            Risiko dominan: <i className="text-[#0F172A]">{selectedInfo.disease}</i> ·{' '}
-            <span>{selectedCluster.label}</span>
+        )}
+
+        {/* Bottom-Right Crisp Legend Card (Zero attribution overlap) */}
+        <div className="absolute bottom-2.5 right-2.5 z-[400] bg-[#FFFFFF]/95 border border-[#E2E8F0] rounded-md px-3 py-2">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] mb-1">
+            Klaster Wilayah (N=38)
+          </div>
+          <div className="space-y-1 text-[11px] text-[#0F172A] tabular-nums">
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-[2px] bg-[#E11D48] inline-block" />
+                <span>Pilot Sorgum Utama</span>
+              </span>
+              <span className="font-semibold text-[#475569]">(5)</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-[2px] bg-[#D97706] inline-block" />
+                <span>Waspada/Transisi</span>
+              </span>
+              <span className="font-semibold text-[#475569]">(15)</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-[2px] bg-[#059669] inline-block" />
+                <span>Lumbung Pangan</span>
+              </span>
+              <span className="font-semibold text-[#475569]">(18)</span>
+            </div>
           </div>
         </div>
-      )}
+      </div>
 
-      {/* Bottom-Right Crisp Legend Card */}
-      <div className="absolute bottom-2.5 right-2.5 z-[400] bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg px-3 py-2">
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] mb-1.5">
-          Klaster Wilayah (N=38)
-        </div>
-        <div className="space-y-1 text-[11px] text-[#0F172A] tabular-nums">
-          <div className="flex items-center justify-between gap-3">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[#E11D48] inline-block" />
-              <span>Pilot Sorgum Utama</span>
-            </span>
-            <span className="font-semibold text-[#475569]">(5)</span>
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[#D97706] inline-block" />
-              <span>Waspada/Transisi</span>
-            </span>
-            <span className="font-semibold text-[#475569]">(15)</span>
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[#059669] inline-block" />
-              <span>Lumbung Pangan</span>
-            </span>
-            <span className="font-semibold text-[#475569]">(18)</span>
-          </div>
-        </div>
+      {/* Dedicated Non-Overlapping Cartographic Footer Strip */}
+      <div className="flex items-center justify-between text-[10.5px] text-[#64748B] px-0.5 shrink-0 tabular-nums">
+        <span>Pin bernomor (1–5) menunjukkan 5 wilayah prioritas intervensi teratas menurut skor SRRI.</span>
+        <span>Batas Administrasi: GADM v4.1 · WGS 84</span>
       </div>
     </div>
   );
